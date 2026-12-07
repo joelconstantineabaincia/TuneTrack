@@ -59,6 +59,22 @@ dotnet run --project src/TuneTrack
 
 ---
 
+## Deployment
+
+TuneTrack includes a root [Dockerfile](Dockerfile) and [render.yaml](render.yaml) configured for a free **Render Web Service** (Docker runtime).
+
+- **Live demo:** `<LIVE_RENDER_URL>`
+
+### Deploy to Render
+
+1. Create a new **Blueprint** or **Web Service** on [Render](https://render.com/) connected to this repository (uses `runtime: docker`, `plan: free`, and `healthCheckPath: /healthz`).
+2. In the service's **Environment** settings, add `ConnectionStrings__DefaultConnection` with your PostgreSQL connection string (leave unset to run in the built-in in-memory fallback mode).
+3. Deploy — Render builds the container image, binds `0.0.0.0:$PORT`, and probes `/healthz`.
+
+> **Free tier behavior:** Render free Web Services spin down after 15 minutes of inactivity, so the first request after idle sleep can take about a minute to wake up.
+
+---
+
 ## Demo Tips
 
 - History and Saved bookmarks are scoped per browser (`localStorage` client ID) and reset on app restart in the default in-memory mode.

@@ -52,6 +52,7 @@ public class AppDbContext : DbContext
             entity.Property(e => e.Artist).IsRequired().HasMaxLength(256);
             entity.Property(e => e.Genre).HasMaxLength(128);
             entity.Property(e => e.ArtworkUrl).HasMaxLength(2048);
+            entity.Property(e => e.Note).HasMaxLength(200);
         });
     }
 }

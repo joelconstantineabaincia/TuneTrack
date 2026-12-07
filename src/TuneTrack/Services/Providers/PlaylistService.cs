@@ -26,10 +26,12 @@ public interface IPlaylistService
         => AnalyzeManualTrackListAsync(title, platform, coverUrl, rawTrackList, clientId, cancellationToken);
     Task<List<AnalyzedPlaylist>> GetHistoryAsync(string clientId, CancellationToken cancellationToken = default);
     Task<AnalyzedPlaylist?> GetPlaylistByIdAsync(int id, string clientId, CancellationToken cancellationToken = default);
+    Task<bool> RenameHistoryItemAsync(int id, string clientId, string newTitle, CancellationToken cancellationToken = default);
     Task<bool> DeleteHistoryItemAsync(int id, string clientId, CancellationToken cancellationToken = default);
     Task<List<SavedRecommendation>> GetSavedRecommendationsAsync(string clientId, CancellationToken cancellationToken = default);
     Task<bool> SaveRecommendationAsync(string clientId, TrackSuggestion suggestion, int? sourcePlaylistId, CancellationToken cancellationToken = default);
     Task<(bool Success, bool IsSaved)> ToggleSavedRecommendationAsync(string clientId, TrackSuggestion suggestion, int? sourcePlaylistId, CancellationToken cancellationToken = default);
+    Task<bool> UpdateSavedNoteAsync(int id, string clientId, string? note, CancellationToken cancellationToken = default);
     Task<bool> RemoveSavedRecommendationAsync(int id, string clientId, CancellationToken cancellationToken = default);
     Task<bool> IsRecommendationSavedAsync(string clientId, string title, string artist, CancellationToken cancellationToken = default);
 }
@@ -62,6 +64,38 @@ public class PlaylistService : IPlaylistService
         _logger = logger;
     }
 
+    public static (bool IsValid, Uri? ParsedUri, string? ErrorMessage) ValidatePlaylistUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return (false, null, "Paste a Spotify, Apple Music, or YouTube Music playlist link to analyze.");
+        }
+
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            !uri.Host.Contains('.'))
+        {
+            return (false, null, "That doesn't look like a valid URL. Paste a full link starting with https://.");
+        }
+
+        if (!IsSupportedPlaylistHost(uri.Host))
+        {
+            return (false, null, $"Unsupported host '{uri.Host}'. TuneTrack supports Spotify, Apple Music, and YouTube Music links.");
+        }
+
+        return (true, uri, null);
+    }
+
+    private static bool IsSupportedPlaylistHost(string host)
+    {
+        string lower = host.ToLowerInvariant();
+        return lower == "spotify.com" || lower.EndsWith(".spotify.com")
+            || lower == "music.apple.com" || lower.EndsWith(".music.apple.com")
+            || lower == "youtube.com" || lower.EndsWith(".youtube.com")
+            || lower == "youtu.be";
+    }
+
     public Task<AnalysisDashboardData> AnalyzeUrlAsync(string url, string clientId, CancellationToken cancellationToken = default)
         => AnalyzeUrlAsync(url, clientId, progress: null, cancellationToken);
 
@@ -71,9 +105,10 @@ public class PlaylistService : IPlaylistService
         IProgress<(int Completed, int Total)>? progress,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        var (isValid, uri, validationError) = ValidatePlaylistUrl(url);
+        if (!isValid || uri == null)
         {
-            throw new ArgumentException("Please enter a valid absolute playlist URL.");
+            throw new ArgumentException(validationError ?? "Please enter a valid absolute playlist URL.");
         }
 
         var provider = _providers.FirstOrDefault(p => p.CanHandle(uri));
@@ -150,10 +185,10 @@ public class PlaylistService : IPlaylistService
         IProgress<(int Completed, int Total)>? progress,
         CancellationToken cancellationToken = default)
     {
-        var tracks = FallbackTrackListParser.ParseTrackList(rawTrackList);
-        if (tracks.Count == 0)
+        var (tracks, invalidLines) = FallbackTrackListParser.ParseWithValidation(rawTrackList);
+        if (tracks.Count == 0 || invalidLines.Count > 0)
         {
-            throw new ArgumentException("Could not parse any tracks. Please use 'Artist - Title' format, one per line.");
+            throw new ArgumentException("Could not parse all track lines. Please use 'Artist - Title' format, one per line.");
         }
 
         // Enrich the pasted tracks
@@ -256,6 +291,31 @@ public class PlaylistService : IPlaylistService
         return await _db.AnalyzedPlaylists
             .Include(p => p.Tracks)
             .FirstOrDefaultAsync(p => p.Id == id && p.ClientId == clientId, cancellationToken);
+    }
+
+    public async Task<bool> RenameHistoryItemAsync(int id, string clientId, string newTitle, CancellationToken cancellationToken = default)
+    {
+        if (id <= 0 || string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(newTitle))
+            return false;
+
+        string trimmed = newTitle.Trim();
+        if (trimmed.Length > 100)
+            return false;
+
+        try
+        {
+            var item = await _db.AnalyzedPlaylists.FirstOrDefaultAsync(p => p.Id == id && p.ClientId == clientId, cancellationToken);
+            if (item == null) return false;
+
+            item.Title = trimmed;
+            await _db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to rename history item {Id} for client {ClientId}", id, clientId);
+            throw;
+        }
     }
 
     public async Task<bool> DeleteHistoryItemAsync(int id, string clientId, CancellationToken cancellationToken = default)
@@ -366,6 +426,31 @@ public class PlaylistService : IPlaylistService
 
         bool saved = await SaveRecommendationAsync(clientId, suggestion, sourcePlaylistId, cancellationToken);
         return (saved, saved);
+    }
+
+    public async Task<bool> UpdateSavedNoteAsync(int id, string clientId, string? note, CancellationToken cancellationToken = default)
+    {
+        if (id <= 0 || string.IsNullOrWhiteSpace(clientId))
+            return false;
+
+        string? normalizedNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (normalizedNote is { Length: > 200 })
+            return false;
+
+        try
+        {
+            var item = await _db.SavedRecommendations.FirstOrDefaultAsync(s => s.Id == id && s.ClientId == clientId, cancellationToken);
+            if (item == null) return false;
+
+            item.Note = normalizedNote;
+            await _db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to update note on saved recommendation {Id} for client {ClientId}", id, clientId);
+            throw;
+        }
     }
 
     public async Task<bool> RemoveSavedRecommendationAsync(int id, string clientId, CancellationToken cancellationToken = default)

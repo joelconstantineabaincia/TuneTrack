@@ -54,4 +54,23 @@ public class FallbackTrackListParserTests
         Assert.Equal(("Pink Floyd", "Time"), (tracks[2].Artist, tracks[2].Title));
         Assert.Equal(("Jay-Z", "Empire State of Mind"), (tracks[3].Artist, tracks[3].Title));
     }
+
+    [Fact]
+    public void ParseWithValidation_FlagsUnparseableLinesAndUrls()
+    {
+        string raw = """
+            Daft Punk - One More Time
+            just random words without separator
+            https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M
+            Kendrick Lamar - Alright
+            """;
+
+        var (tracks, invalidLines) = FallbackTrackListParser.ParseWithValidation(raw);
+
+        Assert.Equal(2, tracks.Count);
+        Assert.Equal(("Daft Punk", "One More Time"), (tracks[0].Artist, tracks[0].Title));
+        Assert.Equal(("Kendrick Lamar", "Alright"), (tracks[1].Artist, tracks[1].Title));
+        Assert.Equal(2, invalidLines.Count);
+        Assert.Contains("just random words without separator", invalidLines);
+    }
 }

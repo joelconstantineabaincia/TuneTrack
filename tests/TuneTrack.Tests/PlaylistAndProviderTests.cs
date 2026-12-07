@@ -508,6 +508,165 @@ public class PlaylistAndProviderTests
         Assert.Empty(await service.GetHistoryAsync("client-zero"));
     }
 
+    [Fact]
+    public async Task PlaylistService_RenameHistoryItem_UpdatesTitleWhenOwnedAndRejectsInvalidOrOtherClient()
+    {
+        var dbName = $"TuneTrackRenameTests_{Guid.NewGuid()}";
+        var dbOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+
+        int playlistId;
+        await using (var setupDb = new AppDbContext(dbOptions))
+        {
+            var service = new PlaylistService(
+                Array.Empty<IPlaylistProvider>(),
+                new SamplePlaylistService(),
+                new DiversityScorer(),
+                new EmptyRecommender(),
+                new NullEnricher(),
+                setupDb,
+                NullLogger<PlaylistService>.Instance);
+
+            var result = await service.AnalyzeSampleAsync("eclectic-horizon", "client-a");
+            playlistId = result.Playlist.Id;
+
+            Assert.False(await service.RenameHistoryItemAsync(playlistId, "client-b", "Hijacked Name"));
+            Assert.False(await service.RenameHistoryItemAsync(playlistId, "client-a", "   "));
+            Assert.False(await service.RenameHistoryItemAsync(playlistId, "client-a", new string('x', 101)));
+
+            Assert.True(await service.RenameHistoryItemAsync(playlistId, "client-a", "  Late Night Discovery  "));
+        }
+
+        await using (var verifyDb = new AppDbContext(dbOptions))
+        {
+            var verifyService = new PlaylistService(
+                Array.Empty<IPlaylistProvider>(),
+                new SamplePlaylistService(),
+                new DiversityScorer(),
+                new EmptyRecommender(),
+                new NullEnricher(),
+                verifyDb,
+                NullLogger<PlaylistService>.Instance);
+
+            var reloaded = await verifyService.GetPlaylistByIdAsync(playlistId, "client-a");
+            Assert.NotNull(reloaded);
+            Assert.Equal("Late Night Discovery", reloaded!.Title);
+        }
+    }
+
+    [Fact]
+    public async Task PlaylistService_UpdateSavedNote_PersistsClearsAndEnforcesOwnershipAndMaxLength()
+    {
+        var dbName = $"TuneTrackSavedNoteTests_{Guid.NewGuid()}";
+        var dbOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+
+        int savedId;
+        await using (var setupDb = new AppDbContext(dbOptions))
+        {
+            var service = new PlaylistService(
+                Array.Empty<IPlaylistProvider>(),
+                new SamplePlaylistService(),
+                new DiversityScorer(),
+                new EmptyRecommender(),
+                new NullEnricher(),
+                setupDb,
+                NullLogger<PlaylistService>.Instance);
+
+            var suggestion = new TrackSuggestion("Teardrop", "Massive Attack", "Electronic", null, null, "Fits mood");
+            Assert.True(await service.SaveRecommendationAsync("client-a", suggestion, sourcePlaylistId: null));
+
+            var saved = await service.GetSavedRecommendationsAsync("client-a");
+            savedId = Assert.Single(saved).Id;
+
+            Assert.False(await service.UpdateSavedNoteAsync(savedId, "client-b", "Unauthorized"));
+            Assert.False(await service.UpdateSavedNoteAsync(savedId, "client-a", new string('a', 201)));
+            Assert.True(await service.UpdateSavedNoteAsync(savedId, "client-a", "  Add to study mix  "));
+        }
+
+        await using (var updateDb = new AppDbContext(dbOptions))
+        {
+            var updateService = new PlaylistService(
+                Array.Empty<IPlaylistProvider>(),
+                new SamplePlaylistService(),
+                new DiversityScorer(),
+                new EmptyRecommender(),
+                new NullEnricher(),
+                updateDb,
+                NullLogger<PlaylistService>.Instance);
+
+            var loaded = Assert.Single(await updateService.GetSavedRecommendationsAsync("client-a"));
+            Assert.Equal("Add to study mix", loaded.Note);
+
+            Assert.True(await updateService.UpdateSavedNoteAsync(savedId, "client-a", "Updated cue"));
+            var edited = Assert.Single(await updateService.GetSavedRecommendationsAsync("client-a"));
+            Assert.Equal("Updated cue", edited.Note);
+
+            Assert.True(await updateService.UpdateSavedNoteAsync(savedId, "client-a", "   "));
+            var cleared = Assert.Single(await updateService.GetSavedRecommendationsAsync("client-a"));
+            Assert.Null(cleared.Note);
+        }
+    }
+
+    [Fact]
+    public async Task PlaylistService_UpdateMethods_LogAndPropagateOnSaveFailure()
+    {
+        var dbOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"TuneTrackUpdateFailureTests_{Guid.NewGuid()}")
+            .Options;
+        await using var db = new FailingSaveDbContext(dbOptions);
+        db.AnalyzedPlaylists.Add(new AnalyzedPlaylist
+        {
+            Id = 42,
+            ClientId = "client-a",
+            Title = "Existing",
+            Platform = "Sample",
+            SourceUrl = "sample://test"
+        });
+        db.SavedRecommendations.Add(new SavedRecommendation
+        {
+            Id = 77,
+            ClientId = "client-a",
+            Title = "Song",
+            Artist = "Artist"
+        });
+        db.SaveChanges();
+
+        var logger = new RecordingLogger<PlaylistService>();
+        var service = new PlaylistService(
+            Array.Empty<IPlaylistProvider>(),
+            new SamplePlaylistService(),
+            new DiversityScorer(),
+            new EmptyRecommender(),
+            new NullEnricher(),
+            db,
+            logger);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            service.RenameHistoryItemAsync(42, "client-a", "New Title"));
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            service.UpdateSavedNoteAsync(77, "client-a", "My note"));
+
+        Assert.Equal(2, logger.Entries.Count(e => e.Level == LogLevel.Error));
+    }
+
+    [Fact]
+    public void PlaylistService_ValidatePlaylistUrl_RejectsInvalidAndUnsupportedUrls()
+    {
+        Assert.False(PlaylistService.ValidatePlaylistUrl("").IsValid);
+        Assert.False(PlaylistService.ValidatePlaylistUrl("not a url").IsValid);
+        Assert.False(PlaylistService.ValidatePlaylistUrl("ftp://open.spotify.com/playlist/123").IsValid);
+        Assert.False(PlaylistService.ValidatePlaylistUrl("https://soundcloud.com/user/set").IsValid);
+        Assert.False(PlaylistService.ValidatePlaylistUrl("https://evilspotify.com/playlist/123").IsValid);
+
+        Assert.True(PlaylistService.ValidatePlaylistUrl("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M").IsValid);
+        Assert.True(PlaylistService.ValidatePlaylistUrl("https://music.apple.com/us/playlist/test/pl.u-123").IsValid);
+        Assert.True(PlaylistService.ValidatePlaylistUrl("https://music.youtube.com/playlist?list=PL123").IsValid);
+        Assert.True(PlaylistService.ValidatePlaylistUrl("https://youtu.be/abc?list=PL123").IsValid);
+    }
+
     private sealed class StubOkProvider(List<AnalyzedTrack> tracks) : IPlaylistProvider
     {
         public string PlatformName => "Apple Music";

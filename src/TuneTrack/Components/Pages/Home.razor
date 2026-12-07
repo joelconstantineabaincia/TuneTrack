@@ -24,10 +24,13 @@
                 <input type="text"
                        @bind="inputUrl"
                        @bind:event="oninput"
+                       @bind:after="ClearUrlValidationError"
                        @onkeydown="HandleKeyDown"
                        aria-label="Playlist URL"
+                       aria-invalid="@(!string.IsNullOrEmpty(urlValidationError))"
+                       aria-describedby="@(string.IsNullOrEmpty(urlValidationError) ? null : "url-validation-error")"
                        placeholder="Paste Spotify, Apple Music, or YouTube link..."
-                       class="w-full pl-10 @(string.IsNullOrWhiteSpace(inputUrl) ? "pr-4" : string.IsNullOrWhiteSpace(DetectedPlatform) ? "pr-10" : "pr-36") py-2.5 bg-zinc-900 border border-white/10 rounded-lg text-sm text-zinc-100 placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none transition-all" />
+                       class="w-full pl-10 @(string.IsNullOrWhiteSpace(inputUrl) ? "pr-4" : string.IsNullOrWhiteSpace(DetectedPlatform) ? "pr-10" : "pr-36") py-2.5 bg-zinc-900 border rounded-lg text-sm text-zinc-100 placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none transition-all @(string.IsNullOrEmpty(urlValidationError) ? "border-white/10" : "border-red-500/60")" />
 
                 <!-- Auto-detected platform badge & clear control inside input -->
                 @if (!string.IsNullOrWhiteSpace(inputUrl))
@@ -40,8 +43,8 @@
                             </span>
                         }
                         <button type="button"
-                                @onclick="() => inputUrl = string.Empty"
-                                class="text-zinc-400 hover:text-zinc-200 p-1 rounded"
+                                @onclick="ClearInputUrl"
+                                class="text-zinc-400 hover:text-zinc-200 p-1 rounded focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none"
                                 aria-label="Clear input">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -51,12 +54,13 @@
                 }
             </div>
 
-            <button @onclick="AnalyzeEnteredUrl"
-                    disabled="@(isLoading || string.IsNullOrWhiteSpace(inputUrl))"
+            <button type="button"
+                    @onclick="AnalyzeEnteredUrl"
+                    disabled="@isLoading"
                     class="px-5 py-2.5 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-semibold text-sm rounded-lg flex items-center justify-center gap-2 transition-all focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none">
                 @if (isLoading)
                 {
-                    <svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
+                    <svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
                         <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
                     </svg>
@@ -68,6 +72,13 @@
                 }
             </button>
         </div>
+
+        @if (!string.IsNullOrEmpty(urlValidationError))
+        {
+            <p id="url-validation-error" role="alert" class="text-xs text-red-400">
+                @urlValidationError
+            </p>
+        }
 
         <!-- Sample Playlists Strip (single-line mobile scroll, active highlight) -->
         @if (dashboard != null || isLoading)
@@ -93,14 +104,36 @@
     <!-- Error State -->
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex items-start justify-between gap-4">
-            <div class="flex items-center gap-2">
-                <svg class="w-5 h-5 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-2 min-w-0">
+                <svg class="w-5 h-5 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
                 <span>@errorMessage</span>
             </div>
-            <button @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200 text-xs">Dismiss</button>
+            <div class="flex items-center gap-3 flex-shrink-0">
+                @if (lastRetryAction != null)
+                {
+                    <button type="button"
+                            @onclick="RetryLastActionAsync"
+                            disabled="@(isLoading || isRetrying)"
+                            class="px-3 py-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 disabled:opacity-50 text-red-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                        @if (isRetrying)
+                        {
+                            <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                            </svg>
+                            <span>Retrying...</span>
+                        }
+                        else
+                        {
+                            <span>Retry</span>
+                        }
+                    </button>
+                }
+                <button type="button" @onclick="DismissError" class="text-red-300 hover:text-white text-xs font-medium focus-visible:ring-2 focus-visible:ring-emerald-500 rounded px-1.5 py-1 outline-none">Dismiss</button>
+            </div>
         </div>
     }
 
@@ -247,14 +280,35 @@
                     <label for="pasted-tracklist" class="sr-only">Tracklist, one Artist - Title per line</label>
                     <textarea id="pasted-tracklist"
                               @bind="pastedTrackList"
+                              @bind:event="oninput"
+                              @bind:after="ClearPasteValidationError"
+                              aria-invalid="@(!string.IsNullOrEmpty(pasteValidationError))"
+                              aria-describedby="@(string.IsNullOrEmpty(pasteValidationError) ? null : "paste-validation-error")"
                               rows="5"
                               placeholder="@PastedTrackListPlaceholder"
-                              class="w-full p-3 bg-zinc-950 border border-white/15 rounded-lg text-xs font-mono text-zinc-100 placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none"></textarea>
+                              class="w-full p-3 bg-zinc-950 border rounded-lg text-xs font-mono text-zinc-100 placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none @(string.IsNullOrEmpty(pasteValidationError) ? "border-white/15" : "border-red-500/60")"></textarea>
+                    @if (!string.IsNullOrEmpty(pasteValidationError))
+                    {
+                        <p id="paste-validation-error" role="alert" class="text-xs text-red-400">
+                            @pasteValidationError
+                        </p>
+                    }
                     <button type="button"
                             @onclick="AnalyzePastedList"
-                            disabled="@(string.IsNullOrWhiteSpace(pastedTrackList) || isLoading)"
-                            class="px-4 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-semibold text-xs rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
-                        Analyze Pasted Tracks
+                            disabled="@isLoading"
+                            class="px-4 py-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 font-semibold text-xs rounded-lg inline-flex items-center gap-2 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                        @if (isLoading)
+                        {
+                            <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                            </svg>
+                            <span>Analyzing...</span>
+                        }
+                        else
+                        {
+                            <span>Analyze Pasted Tracks</span>
+                        }
                     </button>
                 </div>
             </section>
@@ -544,6 +598,7 @@
                             {
                                 string trackKey = BuildTrackKey(rec.Title, rec.Artist);
                                 bool isSaved = savedTrackKeys.Contains(trackKey);
+                                bool isSavingBookmark = savingBookmarkKeys.Contains(trackKey);
                                 bool isCopied = string.Equals(copiedTrackKey, trackKey, StringComparison.OrdinalIgnoreCase);
                                 bool isPlaying = currentPlayingPreview == rec.PreviewUrl && !string.IsNullOrEmpty(rec.PreviewUrl);
 
@@ -617,13 +672,25 @@
                                         <!-- Bookmark button -->
                                         <button type="button"
                                                 @onclick="() => ToggleBookmark(rec)"
+                                                disabled="@isSavingBookmark"
+                                                aria-busy="@isSavingBookmark"
                                                 title="@(isSaved ? "Saved in Bookmarks" : "Bookmark this suggestion")"
                                                 aria-label="@(isSaved ? $"Remove bookmark for {rec.Title} by {rec.Artist}" : $"Bookmark {rec.Title} by {rec.Artist}")"
                                                 aria-pressed="@(isSaved ? "true" : "false")"
-                                                class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg active:scale-[0.98] transition-all focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none @(isSaved ? "text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15" : "text-zinc-300 hover:text-white hover:bg-white/10")">
-                                            <svg class="w-4 h-4" fill="@(isSaved ? "currentColor" : "none")" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                                            </svg>
+                                                class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg active:scale-[0.98] disabled:opacity-50 transition-all focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none @(isSaved ? "text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15" : "text-zinc-300 hover:text-white hover:bg-white/10")">
+                                            @if (isSavingBookmark)
+                                            {
+                                                <svg class="animate-spin w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                                </svg>
+                                            }
+                                            else
+                                            {
+                                                <svg class="w-4 h-4" fill="@(isSaved ? "currentColor" : "none")" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                                                </svg>
+                                            }
                                         </button>
                                     </div>
                                 </div>
@@ -720,6 +787,10 @@
 
     private string inputUrl = "";
     private string? errorMessage;
+    private string? urlValidationError;
+    private string? pasteValidationError;
+    private Func<Task>? lastRetryAction;
+    private bool isRetrying;
     private bool isLoading;
     private string clientId = "";
     private AnalysisDashboardData? dashboard;
@@ -734,6 +805,7 @@
     private string? copiedTrackKey;
     private string? bookmarkErrorMessage;
     private HashSet<string> savedTrackKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> savingBookmarkKeys = new(StringComparer.OrdinalIgnoreCase);
 
     // Partial result fallback paste
     private const string PastedTrackListPlaceholder =
@@ -752,48 +824,64 @@
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(inputUrl)) return "";
-            string lower = inputUrl.ToLowerInvariant();
-            if (lower.Contains("spotify.com")) return "Spotify";
-            if (lower.Contains("music.apple.com")) return "Apple Music";
-            if (lower.Contains("youtube.com") || lower.Contains("youtu.be")) return "YouTube Music";
+            if (!Uri.TryCreate(inputUrl.Trim(), UriKind.Absolute, out var uri)) return "";
+            string lower = uri.Host.ToLowerInvariant();
+            if (lower == "spotify.com" || lower.EndsWith(".spotify.com")) return "Spotify";
+            if (lower == "music.apple.com" || lower.EndsWith(".music.apple.com")) return "Apple Music";
+            if (lower == "youtube.com" || lower.EndsWith(".youtube.com") || lower == "youtu.be") return "YouTube Music";
             return "";
         }
+    }
+
+    private void ClearUrlValidationError() => urlValidationError = null;
+
+    private void ClearPasteValidationError() => pasteValidationError = null;
+
+    private void ClearInputUrl()
+    {
+        inputUrl = string.Empty;
+        urlValidationError = null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            try
-            {
-                clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
-                await LoadSavedTrackState();
+            await InitializeClientSessionAsync();
+        }
+    }
 
-                // If launched with an ID from History, reload it
-                if (Id.HasValue && Id.Value > 0)
-                {
-                    await LoadPlaylistFromHistory(Id.Value);
-                }
-            }
-            catch (JSDisconnectedException)
+    private async Task InitializeClientSessionAsync()
+    {
+        try
+        {
+            clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
+            await LoadSavedTrackState();
+
+            // If launched with an ID from History, reload it
+            if (Id.HasValue && Id.Value > 0)
             {
+                await LoadPlaylistFromHistory(Id.Value);
             }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Error during client initialization.");
-                errorMessage ??= "We couldn't load your saved session data right now. You can still analyze playlists.";
-            }
-            finally
-            {
-                StateHasChanged();
-            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error during client initialization.");
+            errorMessage ??= "We couldn't load your saved session data right now. You can retry or continue analyzing playlists.";
+            lastRetryAction ??= InitializeClientSessionAsync;
+        }
+        finally
+        {
+            StateHasChanged();
         }
     }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Enter" && !isLoading && !string.IsNullOrWhiteSpace(inputUrl))
+        if (e.Key == "Enter" && !isLoading)
         {
             await AnalyzeEnteredUrl();
         }
@@ -801,12 +889,25 @@
 
     private async Task AnalyzeEnteredUrl()
     {
-        if (string.IsNullOrWhiteSpace(inputUrl)) return;
+        if (isLoading) return;
+
+        var (isValid, _, validationError) = TuneTrack.Services.Providers.PlaylistService.ValidatePlaylistUrl(inputUrl);
+        if (!isValid)
+        {
+            urlValidationError = validationError;
+            return;
+        }
+
+        urlValidationError = null;
+        lastRetryAction = AnalyzeEnteredUrl;
+        var previousDashboard = dashboard;
+        bool previousPasteFallback = showPasteFallback;
 
         var cts = BeginLoadingProgress();
         var token = cts.Token;
         showPasteFallback = false;
         pastedTrackList = "";
+        pasteValidationError = null;
         dashboard = null;
 
         try
@@ -817,14 +918,23 @@
             {
                 showPasteFallback = true;
             }
+            lastRetryAction = null;
             await RefreshLocalDisplayDate();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            dashboard = previousDashboard;
+            showPasteFallback = previousPasteFallback;
+            urlValidationError = ex.Message;
+            lastRetryAction = null;
+        }
         catch (Exception ex)
         {
-            errorMessage = ex.Message;
+            Logger.LogError(ex, "Failed to analyze playlist URL {Url}", inputUrl);
+            errorMessage = FormatFriendlyError(ex);
         }
         finally
         {
@@ -834,6 +944,12 @@
 
     private async Task LoadSample(string sampleId)
     {
+        if (isLoading) return;
+
+        urlValidationError = null;
+        pasteValidationError = null;
+        lastRetryAction = () => LoadSample(sampleId);
+
         var cts = BeginLoadingProgress();
         var token = cts.Token;
         showPasteFallback = false;
@@ -843,6 +959,7 @@
         try
         {
             dashboard = await PlaylistService.AnalyzeSampleAsync(sampleId, clientId, token);
+            lastRetryAction = null;
             await RefreshLocalDisplayDate();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -850,7 +967,8 @@
         }
         catch (Exception ex)
         {
-            errorMessage = ex.Message;
+            Logger.LogError(ex, "Failed to load sample playlist {SampleId}", sampleId);
+            errorMessage = FormatFriendlyError(ex);
         }
         finally
         {
@@ -860,7 +978,30 @@
 
     private async Task AnalyzePastedList()
     {
-        if (string.IsNullOrWhiteSpace(pastedTrackList) || dashboard == null) return;
+        if (isLoading || dashboard == null) return;
+
+        if (string.IsNullOrWhiteSpace(pastedTrackList))
+        {
+            pasteValidationError = "Paste at least one track using 'Artist - Title' format, one per line.";
+            return;
+        }
+
+        var (parsedTracks, invalidLines) = FallbackTrackListParser.ParseWithValidation(pastedTrackList);
+        if (parsedTracks.Count == 0)
+        {
+            pasteValidationError = "Couldn't recognize any tracks. Use 'Artist - Title' format, one per line.";
+            return;
+        }
+
+        if (invalidLines.Count > 0)
+        {
+            string preview = string.Join(", ", invalidLines.Take(2).Select(l => l.Length > 40 ? l[..37] + "..." : l));
+            pasteValidationError = $"Couldn't parse {(invalidLines.Count == 1 ? "line" : $"{invalidLines.Count} lines")} ({preview}). Use 'Artist - Title' on every line.";
+            return;
+        }
+
+        pasteValidationError = null;
+        lastRetryAction = AnalyzePastedList;
 
         var cts = BeginLoadingProgress();
         var token = cts.Token;
@@ -879,20 +1020,57 @@
             );
             showPasteFallback = false;
             pastedTrackList = "";
+            lastRetryAction = null;
             await RefreshLocalDisplayDate();
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
+        catch (ArgumentException ex)
+        {
+            pasteValidationError = ex.Message;
+            lastRetryAction = null;
+        }
         catch (Exception ex)
         {
-            errorMessage = ex.Message;
+            Logger.LogError(ex, "Failed to analyze pasted tracklist.");
+            errorMessage = FormatFriendlyError(ex);
         }
         finally
         {
             EndLoadingProgress(cts);
         }
     }
+
+    private async Task RetryLastActionAsync()
+    {
+        if (lastRetryAction == null || isLoading || isRetrying) return;
+        isRetrying = true;
+        try
+        {
+            await lastRetryAction();
+        }
+        finally
+        {
+            isRetrying = false;
+            StateHasChanged();
+        }
+    }
+
+    private void DismissError()
+    {
+        errorMessage = null;
+        lastRetryAction = null;
+    }
+
+    private static string FormatFriendlyError(Exception ex) => ex switch
+    {
+        HttpRequestException => "Couldn't reach the music service right now. Check your connection and try again.",
+        TaskCanceledException or TimeoutException => "The music service took too long to respond. Please try again.",
+        System.Data.Common.DbException => "Database connection hit a temporary snag. You can retry below.",
+        _ when !string.IsNullOrWhiteSpace(ex.Message) => ex.Message,
+        _ => "Something went wrong while analyzing this playlist. Please try again."
+    };
 
     private CancellationTokenSource BeginLoadingProgress()
     {
@@ -997,12 +1175,14 @@
                     WarningMessage: null
                 );
                 await RefreshLocalDisplayDate();
+                lastRetryAction = null;
             }
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load historical playlist {PlaylistId}.", playlistId);
             errorMessage = "We couldn't load that playlist from history right now. Please try again.";
+            lastRetryAction = () => LoadPlaylistFromHistory(playlistId);
         }
         finally
         {
@@ -1098,34 +1278,37 @@
 
     private async Task ToggleBookmark(TrackSuggestion rec)
     {
-        bookmarkErrorMessage = null;
-
-        if (string.IsNullOrWhiteSpace(clientId))
-        {
-            try
-            {
-                clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Failed to resolve client identifier while bookmarking {Title}", rec.Title);
-                bookmarkErrorMessage = "Couldn't save, try again";
-                return;
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(clientId))
-        {
-            Logger.LogWarning("Cannot bookmark '{Title}' by '{Artist}' without a client identifier.", rec.Title, rec.Artist);
-            bookmarkErrorMessage = "Couldn't save, try again";
-            return;
-        }
-
         string key = BuildTrackKey(rec.Title, rec.Artist);
-        int? sourcePlaylistId = dashboard?.Playlist.Id > 0 ? dashboard.Playlist.Id : null;
+        if (savingBookmarkKeys.Contains(key)) return;
+
+        bookmarkErrorMessage = null;
+        savingBookmarkKeys.Add(key);
+        StateHasChanged();
 
         try
         {
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                try
+                {
+                    clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Failed to resolve client identifier while bookmarking {Title}", rec.Title);
+                    bookmarkErrorMessage = "Couldn't save, try again";
+                    return;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(clientId))
+            {
+                Logger.LogWarning("Cannot bookmark '{Title}' by '{Artist}' without a client identifier.", rec.Title, rec.Artist);
+                bookmarkErrorMessage = "Couldn't save, try again";
+                return;
+            }
+
+            int? sourcePlaylistId = dashboard?.Playlist.Id > 0 ? dashboard.Playlist.Id : null;
             var (success, nowSaved) = await PlaylistService.ToggleSavedRecommendationAsync(clientId, rec, sourcePlaylistId);
             if (!success)
             {
@@ -1147,8 +1330,11 @@
             Logger.LogError(ex, "Failed to toggle bookmark for '{Title}' by '{Artist}'", rec.Title, rec.Artist);
             bookmarkErrorMessage = "Couldn't save, try again";
         }
-
-        StateHasChanged();
+        finally
+        {
+            savingBookmarkKeys.Remove(key);
+            StateHasChanged();
+        }
     }
 
     private static string BuildTrackKey(string title, string artist) =>

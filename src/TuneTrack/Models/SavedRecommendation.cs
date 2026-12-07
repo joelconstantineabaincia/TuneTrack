@@ -19,5 +19,7 @@ public class SavedRecommendation
 
     public int? SourcePlaylistId { get; set; }
 
+    public string? Note { get; set; }
+
     public DateTime SavedAt { get; set; } = DateTime.UtcNow;
 }

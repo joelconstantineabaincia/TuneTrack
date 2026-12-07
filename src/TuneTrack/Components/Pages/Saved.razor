@@ -25,9 +25,31 @@
     <!-- Error State -->
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex items-start justify-between gap-4">
+        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex flex-wrap items-center justify-between gap-4">
             <span>@errorMessage</span>
-            <button type="button" @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200 text-xs flex-shrink-0">Dismiss</button>
+            <div class="flex items-center gap-3 flex-shrink-0">
+                @if (retryAction != null)
+                {
+                    <button type="button"
+                            @onclick="RetryLastActionAsync"
+                            disabled="@isRetrying"
+                            class="px-3 py-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 disabled:opacity-50 text-red-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                        @if (isRetrying)
+                        {
+                            <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                            </svg>
+                            <span>Retrying...</span>
+                        }
+                        else
+                        {
+                            <span>Retry</span>
+                        }
+                    </button>
+                }
+                <button type="button" @onclick="DismissError" class="text-red-300 hover:text-white text-xs font-medium focus-visible:ring-2 focus-visible:ring-emerald-500 rounded px-1.5 py-1 outline-none">Dismiss</button>
+            </div>
         </div>
     }
 
@@ -73,10 +95,10 @@
         <div class="divide-y divide-white/5 border-b border-white/10">
             @foreach (var item in savedItems)
             {
-                <div class="py-3.5 hover:bg-white/[0.03] -mx-2 px-2 rounded-lg transition-colors flex items-center justify-between gap-4 group">
-                    <div class="flex items-center gap-3.5 min-w-0 flex-1">
+                <div class="py-3.5 hover:bg-white/[0.03] -mx-2 px-2 rounded-lg transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 group">
+                    <div class="flex items-start gap-3.5 min-w-0 flex-1 w-full">
                         <!-- Artwork Thumbnail -->
-                        <div class="w-12 h-12 rounded-lg bg-zinc-900 overflow-hidden flex-shrink-0">
+                        <div class="w-12 h-12 rounded-lg bg-zinc-900 overflow-hidden flex-shrink-0 mt-0.5">
                             @if (!string.IsNullOrEmpty(item.ArtworkUrl))
                             {
                                 <img src="@item.ArtworkUrl" alt="@item.Title" class="w-full h-full object-cover" />
@@ -91,7 +113,7 @@
                             }
                         </div>
 
-                        <!-- Track Info -->
+                        <!-- Track Info & Personal Note -->
                         <div class="min-w-0 flex-1 space-y-0.5">
                             <h2 class="font-sans text-sm sm:text-base font-semibold text-white truncate">
                                 @item.Title
@@ -113,11 +135,80 @@
                                     </a>
                                 }
                             </div>
+
+                            @if (editingNoteId == item.Id)
+                            {
+                                <div class="pt-2 space-y-1.5">
+                                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                                        <input type="text"
+                                               maxlength="200"
+                                               placeholder="Add a short personal note (max 200 chars)..."
+                                               @bind="editingNoteText"
+                                               @bind:event="oninput"
+                                               @onkeydown="e => HandleNoteKeyDown(e, item.Id)"
+                                               disabled="@isSavingNote"
+                                               aria-label="Personal note for @item.Title"
+                                               aria-invalid="@(!string.IsNullOrEmpty(noteError))"
+                                               class="flex-1 min-w-0 px-3 py-1.5 bg-zinc-900 border rounded-lg text-xs text-zinc-100 placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none @(string.IsNullOrEmpty(noteError) ? "border-white/20" : "border-red-500/60")" />
+                                        <button type="button"
+                                                @onclick="() => SaveNote(item.Id)"
+                                                disabled="@isSavingNote"
+                                                class="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                                            @if (isSavingNote)
+                                            {
+                                                <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                                </svg>
+                                                <span>Saving...</span>
+                                            }
+                                            else
+                                            {
+                                                <span>Save</span>
+                                            }
+                                        </button>
+                                        <button type="button"
+                                                @onclick="CancelNoteEdit"
+                                                disabled="@isSavingNote"
+                                                class="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-50 text-zinc-200 font-medium text-xs transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                                        @if (!string.IsNullOrEmpty(noteError))
+                                        {
+                                            <p role="alert" class="text-red-400">@noteError</p>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-zinc-400">Leave blank and save to remove note.</span>
+                                        }
+                                        <span class="font-mono tabular-nums text-zinc-400">@editingNoteText.Trim().Length/200</span>
+                                    </div>
+                                </div>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(item.Note))
+                            {
+                                <p class="text-xs text-zinc-300 bg-white/[0.04] border border-white/10 rounded-md px-2.5 py-1.5 mt-1.5 break-words">
+                                    @item.Note
+                                </p>
+                            }
                         </div>
                     </div>
 
-                    <!-- Actions: Copy & Remove -->
-                    <div class="flex items-center gap-1 flex-shrink-0">
+                    <!-- Actions: Note, Copy & Remove -->
+                    <div class="flex items-center gap-1 self-end sm:self-auto flex-shrink-0">
+                        <button type="button"
+                                @onclick="() => StartNoteEdit(item)"
+                                disabled="@(isSavingNote || removingSavedId == item.Id)"
+                                title="@(string.IsNullOrWhiteSpace(item.Note) ? "Add note" : "Edit note")"
+                                aria-label="@(string.IsNullOrWhiteSpace(item.Note) ? $"Add note for {item.Title}" : $"Edit note for {item.Title}")"
+                                class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center px-2 rounded-lg hover:bg-white/10 disabled:opacity-50 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none @(!string.IsNullOrWhiteSpace(item.Note) ? "text-emerald-400" : "text-zinc-300 hover:text-white")">
+                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                        </button>
+
                         <button type="button"
                                 @onclick="() => CopyTrack(item)"
                                 title="@(copiedItemId == item.Id ? "Copied" : "Copy Title — Artist")"
@@ -142,12 +233,24 @@
 
                         <button type="button"
                                 @onclick="() => RemoveSaved(item.Id)"
+                                disabled="@(removingSavedId == item.Id || isSavingNote)"
+                                aria-busy="@(removingSavedId == item.Id)"
                                 title="Remove from saved"
                                 aria-label="Remove @item.Title from saved"
-                                class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg hover:bg-red-500/10 text-zinc-300 hover:text-red-400 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none">
-                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                            </svg>
+                                class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg hover:bg-red-500/10 text-zinc-300 hover:text-red-400 disabled:opacity-50 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none">
+                            @if (removingSavedId == item.Id)
+                            {
+                                <svg class="animate-spin w-4 h-4 text-red-400" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                </svg>
+                            }
+                            else
+                            {
+                                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            }
                         </button>
                     </div>
                 </div>
@@ -160,79 +263,204 @@
     private bool isLoading = true;
     private string clientId = "";
     private string? errorMessage;
+    private Func<Task>? retryAction;
+    private bool isRetrying;
     private string? copiedItemTitle;
     private int? copiedItemId;
+    private int? editingNoteId;
+    private string editingNoteText = "";
+    private string? noteError;
+    private bool isSavingNote;
+    private int? removingSavedId;
     private List<SavedRecommendation> savedItems = new();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            try
-            {
-                clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
-                await LoadSaved();
-            }
-            catch (JSDisconnectedException)
-            {
-            }
-            catch (Exception ex)
-            {
-                Logger.LogError(ex, "Failed to initialize saved recommendations.");
-                errorMessage = "We couldn't load your saved recommendations right now. Please refresh or try again.";
-            }
-            finally
-            {
-                isLoading = false;
-                StateHasChanged();
-            }
+            await InitializeSavedAsync();
+        }
+    }
+
+    private async Task InitializeSavedAsync()
+    {
+        isLoading = true;
+        try
+        {
+            clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
+            await LoadSaved();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to initialize saved recommendations.");
+            errorMessage = "We couldn't load your saved recommendations right now. Please try again.";
+            retryAction = InitializeSavedAsync;
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
         }
     }
 
     private async Task LoadSaved()
     {
         errorMessage = null;
+        retryAction = null;
         if (string.IsNullOrWhiteSpace(clientId)) return;
         savedItems = await PlaylistService.GetSavedRecommendationsAsync(clientId);
+    }
+
+    private void StartNoteEdit(SavedRecommendation item)
+    {
+        editingNoteId = item.Id;
+        editingNoteText = item.Note ?? "";
+        noteError = null;
+    }
+
+    private void CancelNoteEdit()
+    {
+        if (isSavingNote) return;
+        editingNoteId = null;
+        editingNoteText = "";
+        noteError = null;
+    }
+
+    private async Task HandleNoteKeyDown(KeyboardEventArgs e, int id)
+    {
+        if (e.Key == "Enter" && !isSavingNote)
+        {
+            await SaveNote(id);
+        }
+        else if (e.Key == "Escape" && !isSavingNote)
+        {
+            CancelNoteEdit();
+        }
+    }
+
+    private async Task SaveNote(int id)
+    {
+        if (isSavingNote || string.IsNullOrWhiteSpace(clientId)) return;
+
+        string? normalized = string.IsNullOrWhiteSpace(editingNoteText) ? null : editingNoteText.Trim();
+        if (normalized is { Length: > 200 })
+        {
+            noteError = "Note must be 200 characters or fewer.";
+            return;
+        }
+
+        isSavingNote = true;
+        noteError = null;
+        errorMessage = null;
+        retryAction = null;
+
+        try
+        {
+            bool updated = await PlaylistService.UpdateSavedNoteAsync(id, clientId, normalized);
+            if (!updated)
+            {
+                noteError = "Couldn't find that saved track.";
+                return;
+            }
+
+            var target = savedItems.FirstOrDefault(s => s.Id == id);
+            if (target != null)
+            {
+                target.Note = normalized;
+            }
+            editingNoteId = null;
+            editingNoteText = "";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to save note on saved recommendation {SavedId}.", id);
+            errorMessage = "Couldn't save your note right now. Check your connection and try again.";
+            retryAction = () => SaveNote(id);
+        }
+        finally
+        {
+            isSavingNote = false;
+            StateHasChanged();
+        }
     }
 
     private async Task CopyTrack(SavedRecommendation item)
     {
         string text = $"{item.Title} — {item.Artist}";
-        bool success = await JS.InvokeAsync<bool>("tuneTrack.copyToClipboard", text);
-        if (success)
+        try
         {
-            copiedItemTitle = item.Title;
-            copiedItemId = item.Id;
-            StateHasChanged();
-            await Task.Delay(1500);
-            if (copiedItemId == item.Id)
+            bool success = await JS.InvokeAsync<bool>("tuneTrack.copyToClipboard", text);
+            if (success)
             {
-                copiedItemTitle = null;
-                copiedItemId = null;
+                copiedItemTitle = item.Title;
+                copiedItemId = item.Id;
                 StateHasChanged();
+                await Task.Delay(1500);
+                if (copiedItemId == item.Id)
+                {
+                    copiedItemTitle = null;
+                    copiedItemId = null;
+                    StateHasChanged();
+                }
             }
+        }
+        catch (JSDisconnectedException)
+        {
         }
     }
 
     private async Task RemoveSaved(int id)
     {
-        if (string.IsNullOrWhiteSpace(clientId)) return;
+        if (removingSavedId.HasValue || string.IsNullOrWhiteSpace(clientId)) return;
         errorMessage = null;
+        retryAction = null;
+        removingSavedId = id;
         try
         {
             bool removed = await PlaylistService.RemoveSavedRecommendationAsync(id, clientId);
             if (removed)
             {
                 savedItems.RemoveAll(s => s.Id == id);
-                StateHasChanged();
+                if (editingNoteId == id)
+                {
+                    CancelNoteEdit();
+                }
             }
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to remove saved recommendation {SavedId}.", id);
             errorMessage = "Couldn't remove that saved track right now. Please try again.";
+            retryAction = () => RemoveSaved(id);
+        }
+        finally
+        {
+            removingSavedId = null;
             StateHasChanged();
         }
+    }
+
+    private async Task RetryLastActionAsync()
+    {
+        if (retryAction == null || isRetrying) return;
+        isRetrying = true;
+        try
+        {
+            await retryAction();
+        }
+        finally
+        {
+            isRetrying = false;
+            StateHasChanged();
+        }
+    }
+
+    private void DismissError()
+    {
+        errorMessage = null;
+        retryAction = null;
     }
 }

@@ -1,3 +1,5 @@
+<img src="src/TuneTrack/wwwroot/brand/logo-mark.svg" alt="TuneTrack logo" width="48" height="48" />
+
 # TuneTrack
 
 TuneTrack is a .NET 10 Blazor Web App that analyzes public playlists (or pasted tracklists) from Spotify, Apple Music, and YouTube Music, scores playlist diversity across genres, artists, and release eras, and suggests tracks with 30-second audio previews, clipboard copy, and personal bookmarks.
@@ -173,10 +175,11 @@ TuneTrack.slnx
 Dockerfile                     # Multi-stage .NET 10 SDK + Node.js build and ASP.NET runtime image
 render.yaml                    # Render free-tier Docker Web Service blueprint (/healthz check)
 dotnet-tools.json              # Local dotnet-ef tool manifest (v11.0.0)
-package.json                   # Tailwind CSS, PostCSS, Autoprefixer & Puppeteer-core devDependencies
+package.json                   # Tailwind CSS, PostCSS, Autoprefixer, Sharp & Puppeteer-core devDependencies
 tailwind.config.js
 README.md
 scripts/
+  generate-brand-assets.js     # Dev-only script generating PNG favicons & 1200x630 OG card via sharp
   verify-ui.js                 # Automated Puppeteer-core UI check & screenshot runner
 docs/
   design-system.md             # Typography, palette tokens, and layout guidelines

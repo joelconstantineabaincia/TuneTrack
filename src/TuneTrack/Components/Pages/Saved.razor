@@ -3,6 +3,7 @@
 @inject IPlaylistService PlaylistService
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject ILogger<Saved> Logger
 
 <PageTitle>Saved Recommendations — TuneTrack</PageTitle>
 
@@ -20,6 +21,15 @@
             <span>Explore More Music</span>
         </a>
     </div>
+
+    <!-- Error State -->
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex items-start justify-between gap-4">
+            <span>@errorMessage</span>
+            <button type="button" @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200 text-xs flex-shrink-0">Dismiss</button>
+        </div>
+    }
 
     <!-- Saved List State -->
     @if (isLoading)
@@ -149,6 +159,7 @@
 @code {
     private bool isLoading = true;
     private string clientId = "";
+    private string? errorMessage;
     private string? copiedItemTitle;
     private int? copiedItemId;
     private List<SavedRecommendation> savedItems = new();
@@ -162,6 +173,14 @@
                 clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
                 await LoadSaved();
             }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Failed to initialize saved recommendations.");
+                errorMessage = "We couldn't load your saved recommendations right now. Please refresh or try again.";
+            }
             finally
             {
                 isLoading = false;
@@ -172,6 +191,7 @@
 
     private async Task LoadSaved()
     {
+        errorMessage = null;
         if (string.IsNullOrWhiteSpace(clientId)) return;
         savedItems = await PlaylistService.GetSavedRecommendationsAsync(clientId);
     }
@@ -198,10 +218,20 @@
     private async Task RemoveSaved(int id)
     {
         if (string.IsNullOrWhiteSpace(clientId)) return;
-        bool removed = await PlaylistService.RemoveSavedRecommendationAsync(id, clientId);
-        if (removed)
+        errorMessage = null;
+        try
         {
-            savedItems.RemoveAll(s => s.Id == id);
+            bool removed = await PlaylistService.RemoveSavedRecommendationAsync(id, clientId);
+            if (removed)
+            {
+                savedItems.RemoveAll(s => s.Id == id);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to remove saved recommendation {SavedId}.", id);
+            errorMessage = "Couldn't remove that saved track right now. Please try again.";
             StateHasChanged();
         }
     }

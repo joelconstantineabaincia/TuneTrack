@@ -3,6 +3,7 @@
 @inject IPlaylistService PlaylistService
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@inject ILogger<History> Logger
 
 <PageTitle>Analysis History — TuneTrack</PageTitle>
 
@@ -20,6 +21,15 @@
             <span>Analyze New Link</span>
         </a>
     </div>
+
+    <!-- Error State -->
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex items-start justify-between gap-4">
+            <span>@errorMessage</span>
+            <button type="button" @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200 text-xs flex-shrink-0">Dismiss</button>
+        </div>
+    }
 
     <!-- History List State -->
     @if (isLoading)
@@ -132,6 +142,7 @@
 @code {
     private bool isLoading = true;
     private string clientId = "";
+    private string? errorMessage;
     private List<AnalyzedPlaylist> historyItems = new();
     private Dictionary<int, string> formattedLocalDates = new();
 
@@ -144,6 +155,14 @@
                 clientId = await JS.InvokeAsync<string>("tuneTrack.getClientId");
                 await LoadHistory();
             }
+            catch (JSDisconnectedException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Failed to initialize analysis history.");
+                errorMessage = "We couldn't load your analysis history right now. Please refresh or try again.";
+            }
             finally
             {
                 isLoading = false;
@@ -154,18 +173,26 @@
 
     private async Task LoadHistory()
     {
+        errorMessage = null;
         if (string.IsNullOrWhiteSpace(clientId)) return;
         historyItems = await PlaylistService.GetHistoryAsync(clientId);
         formattedLocalDates.Clear();
         if (historyItems.Count > 0)
         {
-            var isoDates = historyItems
-                .Select(h => DateTime.SpecifyKind(h.AnalyzedAt, DateTimeKind.Utc).ToString("O"))
-                .ToArray();
-            var localDates = await JS.InvokeAsync<string[]>("tuneTrack.formatLocalDates", (object)isoDates);
-            for (int i = 0; i < historyItems.Count && i < localDates.Length; i++)
+            try
             {
-                formattedLocalDates[historyItems[i].Id] = localDates[i];
+                var isoDates = historyItems
+                    .Select(h => DateTime.SpecifyKind(h.AnalyzedAt, DateTimeKind.Utc).ToString("O"))
+                    .ToArray();
+                var localDates = await JS.InvokeAsync<string[]>("tuneTrack.formatLocalDates", (object)isoDates);
+                for (int i = 0; i < historyItems.Count && i < localDates.Length; i++)
+                {
+                    formattedLocalDates[historyItems[i].Id] = localDates[i];
+                }
+            }
+            catch
+            {
+                formattedLocalDates.Clear();
             }
         }
     }
@@ -173,11 +200,21 @@
     private async Task DeleteHistory(int id)
     {
         if (string.IsNullOrWhiteSpace(clientId)) return;
-        bool deleted = await PlaylistService.DeleteHistoryItemAsync(id, clientId);
-        if (deleted)
+        errorMessage = null;
+        try
         {
-            historyItems.RemoveAll(h => h.Id == id);
-            formattedLocalDates.Remove(id);
+            bool deleted = await PlaylistService.DeleteHistoryItemAsync(id, clientId);
+            if (deleted)
+            {
+                historyItems.RemoveAll(h => h.Id == id);
+                formattedLocalDates.Remove(id);
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to delete history item {PlaylistId}.", id);
+            errorMessage = "Couldn't remove that history item right now. Please try again.";
             StateHasChanged();
         }
     }

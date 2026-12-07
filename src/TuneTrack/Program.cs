@@ -26,7 +26,8 @@ else if (string.IsNullOrWhiteSpace(builder.Configuration[WebHostDefaults.ServerU
 // Forwarded headers for TLS-terminating reverse proxies (e.g. Render)
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardLimit = 2;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });

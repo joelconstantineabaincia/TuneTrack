@@ -14,7 +14,7 @@ RUN npm ci && dotnet restore src/TuneTrack/TuneTrack.csproj
 
 # Copy application source and publish Release build (includes Tailwind compilation)
 COPY src/TuneTrack/ src/TuneTrack/
-RUN dotnet publish src/TuneTrack/TuneTrack.csproj -c Release -o /app/publish --no-restore
+RUN dotnet publish src/TuneTrack/TuneTrack.csproj -c Release -o /app/publish
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

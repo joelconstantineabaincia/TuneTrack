@@ -8,15 +8,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Syne:wght@600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/app.css" />
-    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="stylesheet" href="@Assets["css/app.css"]" />
+    <link rel="icon" type="image/png" href="@Assets["favicon.png"]" />
+    <ImportMap />
     <HeadOutlet />
 </head>
 
 <body class="min-h-full flex flex-col bg-zinc-950 text-zinc-100 font-sans">
     <Routes />
-    <script src="js/tunetrack.js"></script>
-    <script src="_framework/blazor.web.js"></script>
+    <script src="@Assets["js/tunetrack.js"]"></script>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
 
 </html>

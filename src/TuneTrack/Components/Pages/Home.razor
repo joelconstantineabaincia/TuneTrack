@@ -93,7 +93,7 @@
     <!-- Error State -->
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex items-start justify-between gap-4">
+        <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex items-start justify-between gap-4">
             <div class="flex items-center gap-2">
                 <svg class="w-5 h-5 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
@@ -775,12 +775,18 @@
                 {
                     await LoadPlaylistFromHistory(Id.Value);
                 }
-
-                StateHasChanged();
+            }
+            catch (JSDisconnectedException)
+            {
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error during client init: {ex.Message}");
+                Logger.LogError(ex, "Error during client initialization.");
+                errorMessage ??= "We couldn't load your saved session data right now. You can still analyze playlists.";
+            }
+            finally
+            {
+                StateHasChanged();
             }
         }
     }
@@ -993,6 +999,11 @@
                 await RefreshLocalDisplayDate();
             }
         }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load historical playlist {PlaylistId}.", playlistId);
+            errorMessage = "We couldn't load that playlist from history right now. Please try again.";
+        }
         finally
         {
             isLoading = false;
@@ -1037,6 +1048,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load saved recommendations for client {ClientId}", clientId);
+            errorMessage ??= "We couldn't load your saved bookmarks right now. Everything else still works.";
         }
     }
 

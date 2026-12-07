@@ -7,15 +7,15 @@
 
 <PageTitle>Analysis History — TuneTrack</PageTitle>
 
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
         <div>
             <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">Analysis History</h1>
             <p class="text-xs sm:text-sm text-zinc-400 mt-1">Past playlists analyzed in this browser session.</p>
         </div>
-        <a href="/" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-semibold text-zinc-200 hover:text-white transition-colors self-start sm:self-auto">
-            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <a href="/" class="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-semibold text-zinc-200 hover:text-white transition-colors self-start sm:self-auto focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none">
+            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
             </svg>
             <span>Analyze New Link</span>
@@ -26,14 +26,19 @@
     @if (!string.IsNullOrEmpty(errorMessage))
     {
         <div role="alert" class="p-4 rounded-lg bg-red-950/40 border border-red-500/20 text-red-200 text-sm flex flex-wrap items-center justify-between gap-4">
-            <span>@errorMessage</span>
-            <div class="flex items-center gap-3 flex-shrink-0">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <svg class="w-5 h-5 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <span>@errorMessage</span>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
                 @if (retryAction != null)
                 {
                     <button type="button"
                             @onclick="RetryLastActionAsync"
                             disabled="@isRetrying"
-                            class="px-3 py-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 disabled:opacity-50 text-red-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                            class="min-h-[44px] sm:min-h-[32px] px-3 py-2 sm:py-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 disabled:opacity-50 text-red-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
                         @if (isRetrying)
                         {
                             <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -48,7 +53,7 @@
                         }
                     </button>
                 }
-                <button type="button" @onclick="DismissError" class="text-red-300 hover:text-white text-xs font-medium focus-visible:ring-2 focus-visible:ring-emerald-500 rounded px-1.5 py-1 outline-none">Dismiss</button>
+                <button type="button" @onclick="DismissError" class="min-h-[44px] sm:min-h-[32px] px-3 py-2 sm:px-2 sm:py-1 text-red-300 hover:text-white text-xs font-medium rounded-md focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">Dismiss</button>
             </div>
         </div>
     }
@@ -83,7 +88,7 @@
                 Playlists you analyze will be saved here so you can review diversity scores and recommendations anytime.
             </p>
             <div class="pt-2">
-                <a href="/" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs transition-colors">
+                <a href="/" class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-zinc-950 font-semibold text-xs transition-all focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 outline-none">
                     Analyze a Playlist
                 </a>
             </div>
@@ -95,9 +100,9 @@
             @foreach (var item in historyItems)
             {
                 <div class="py-4 hover:bg-white/[0.03] -mx-2 px-2 rounded-lg transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group">
-                    <div class="flex items-center gap-4 min-w-0 w-full flex-1">
+                    <div class="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 w-full flex-1">
                         <!-- Cover Art -->
-                        <div class="w-14 h-14 rounded-lg bg-zinc-900 overflow-hidden flex-shrink-0">
+                        <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-lg bg-zinc-900 overflow-hidden flex-shrink-0">
                             @if (!string.IsNullOrEmpty(item.CoverUrl))
                             {
                                 <img src="@item.CoverUrl" alt="@item.Title" class="w-full h-full object-cover" />
@@ -116,8 +121,8 @@
                         <div class="min-w-0 flex-1 space-y-1">
                             @if (editingHistoryId == item.Id)
                             {
-                                <div class="space-y-1.5">
-                                    <div class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                                <div class="space-y-2">
+                                    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
                                         <input type="text"
                                                maxlength="100"
                                                @bind="editingTitle"
@@ -126,30 +131,32 @@
                                                disabled="@isSavingRename"
                                                aria-label="Rename @item.Title"
                                                aria-invalid="@(!string.IsNullOrEmpty(renameError))"
-                                               class="flex-1 min-w-0 px-3 py-1.5 bg-zinc-900 border rounded-lg text-sm text-white placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none @(string.IsNullOrEmpty(renameError) ? "border-white/20" : "border-red-500/60")" />
-                                        <button type="button"
-                                                @onclick="() => SaveRename(item.Id)"
-                                                disabled="@isSavingRename"
-                                                class="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
-                                            @if (isSavingRename)
-                                            {
-                                                <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                                                </svg>
-                                                <span>Saving...</span>
-                                            }
-                                            else
-                                            {
-                                                <span>Save</span>
-                                            }
-                                        </button>
-                                        <button type="button"
-                                                @onclick="CancelRename"
-                                                disabled="@isSavingRename"
-                                                class="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-50 text-zinc-200 font-medium text-xs transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
-                                            Cancel
-                                        </button>
+                                               class="w-full sm:flex-1 min-w-0 min-h-[44px] sm:min-h-[38px] px-3 py-2 bg-zinc-900 border rounded-lg text-sm text-white placeholder-zinc-400 focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none @(string.IsNullOrEmpty(renameError) ? "border-white/20" : "border-red-500/60")" />
+                                        <div class="flex items-center gap-2 flex-shrink-0">
+                                            <button type="button"
+                                                    @onclick="() => SaveRename(item.Id)"
+                                                    disabled="@isSavingRename"
+                                                    class="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 sm:py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                                                @if (isSavingRename)
+                                                {
+                                                    <svg class="animate-spin w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                                                    </svg>
+                                                    <span>Saving...</span>
+                                                }
+                                                else
+                                                {
+                                                    <span>Save</span>
+                                                }
+                                            </button>
+                                            <button type="button"
+                                                    @onclick="CancelRename"
+                                                    disabled="@isSavingRename"
+                                                    class="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 sm:py-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] disabled:opacity-50 text-zinc-200 font-medium text-xs transition-colors focus-visible:ring-2 focus-visible:ring-emerald-500 outline-none">
+                                                Cancel
+                                            </button>
+                                        </div>
                                     </div>
                                     @if (!string.IsNullOrEmpty(renameError))
                                     {
@@ -171,7 +178,7 @@
                                 <span class="whitespace-nowrap">@item.TotalDuration</span>
                             </div>
                             <div class="flex flex-wrap items-center gap-2.5 pt-0.5">
-                                <span class="px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap @GetPlatformBadgeClass(item.Platform)">
+                                <span class="px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap @GetPlatformBadgeClass(item.Platform)">
                                     @item.Platform
                                 </span>
                                 <time datetime="@DateTime.SpecifyKind(item.AnalyzedAt, DateTimeKind.Utc).ToString("O")"
